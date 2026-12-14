@@ -114,8 +114,74 @@
     return `<figure class="project-output document-preview"><button type="button" class="image-button" data-document="${esc(path)}" data-page="${page}" aria-label="Read ${esc(doc.title)}"><img data-asset="${esc(item.image)}" width="${item.width}" height="${item.height}" alt="${esc(doc.title)}, page ${page}" loading="lazy"></button><figcaption>${esc(doc.title)}${doc.pages.length>1?`, page ${page}`:''}. Select the preview to read it.</figcaption></figure>`;
   }
 
+  function controlPlot(n) {
+    const x = step => 44 + (step - 16) * 404 / 224;
+    const y = cost => 199 - cost * 0.65;
+    const error = step => 1000 / Math.sqrt(step);
+    const curve = Array.from({length: 225}, (_, i) =>
+      x(i + 16).toFixed(1) + ',' + y(error(i + 16)).toFixed(1)).join(' ');
+    return `<svg viewBox="0 0 480 242" role="img" aria-label="The two terms in the bound are equal at 100 exploration steps." class="study-plot">
+      <text x="44" y="19" fill="#18569c">Exploration: n</text>
+      <text x="448" y="19" text-anchor="end" fill="#a34413">Estimation: 1,000/√n</text>
+      ${[0,100,200].map(v=>`<path d="M44 ${y(v)}H448" stroke="#cdd7df"/><text x="36" y="${y(v)+5}" text-anchor="end">${v}</text>`).join('')}
+      ${[20,60,100,140,180,220].map(v=>`<text x="${x(v)}" y="217" text-anchor="middle">${v}</text>`).join('')}
+      <text x="246" y="238" text-anchor="middle">Exploration steps</text>
+      <path d="M${x(16)} ${y(16)}L448 ${y(240)}" stroke="#18569c" stroke-width="3"/>
+      <polyline points="${curve}" fill="none" stroke="#b54d16" stroke-width="3"/>
+      <path d="M${x(n)} 31V199" stroke="#596876" stroke-dasharray="4 4"/>
+      <circle cx="${x(n)}" cy="${y(n)}" r="6" fill="#18569c"/>
+      <circle cx="${x(n)}" cy="${y(error(n))}" r="4" fill="#b54d16"/>
+    </svg>`;
+  }
+
+  function initControl() {
+    const slider = document.getElementById('explore-steps');
+    const draw = () => {
+      const n = Number(slider.value);
+      document.getElementById('control-plot').innerHTML = controlPlot(n);
+      document.getElementById('control-status').textContent =
+        `Exploration: ${n} · Estimation: ${+(1000 / Math.sqrt(n)).toFixed(1)}`;
+    };
+    slider.addEventListener('input', draw);
+    draw();
+  }
+
+  function soccerPlot() {
+    const x = loss => 112 + (loss + 0.009) * 27000;
+    return `<svg viewBox="0 0 480 242" role="img" aria-label="Log loss fell in all five leagues. The 95% intervals cross zero for Italy and Spain." class="study-plot">
+      <text x="112" y="20">Change in log loss</text>
+      ${[-.009,-.006,-.003,0,.003].map(v=>`<path d="M${x(v)} 32V211" stroke="${v===0?'#526374':'#d6dfe5'}"/><text x="${x(v)}" y="233" text-anchor="middle">${v}</text>`).join('')}
+      ${window.PROJECT_RESULTS.soccer.map(([label, value, lo, hi], i) => `
+        <g transform="translate(0 ${48 + i*36})">
+          <title>${label}: ${value}, 95% interval [${lo}, ${hi}]</title>
+          <text x="6" y="5">${label}</text>
+          <path d="M${x(lo)} 0H${x(hi)}M${x(lo)} -6v12M${x(hi)} -6v12" stroke="#41768e" stroke-width="2.5"/>
+          <circle cx="${x(value)}" cy="0" r="6" fill="#18569c"/>
+        </g>`).join('')}
+    </svg>`;
+  }
+
+  function reportFigure(project, page, caption) {
+    return `<figure class="project-output">
+      <button type="button" class="image-button" data-document="${esc(project.links[0][1])}" data-page="${page}" aria-label="Read page ${page} of the report">${cardGraphic(project)}</button>
+      <figcaption>${caption}</figcaption>
+    </figure>`;
+  }
+
   function projectOutput(project) {
     const id=project.id;
+    if(id==='control')return `<section class="dyck-panel" aria-label="Exploration and estimation">
+      <div id="control-plot"></div>
+      <div class="dyck-controls">
+        <label for="explore-steps">Exploration steps</label>
+        <input type="range" min="16" max="240" value="100" id="explore-steps">
+        <output id="control-status" for="explore-steps"></output>
+      </div>
+      <p class="context">For 1,000 total steps, the two leading terms balance at 100 exploration steps. This illustration omits constants and lower-order terms.</p>
+      <button type="button" class="project-link" data-document="assets/nonstochastic-control.pdf" data-page="8">See the derivation on page 8</button>
+    </section>`;
+    if(id==='soccer')return reportFigure(project, 5, 'Left of zero favors adding the buildup to the shot. Lines show 95% bootstrap intervals. Select the plot for Table 2.');
+    if(id==='irrigation')return reportFigure(project, 12, 'Greeley, 2008 simulation. The orange ticks mark irrigations. The last one used up the seasonal allowance on July 24. Select the plot for Figure F.');
     if(id==='catalan')return dyckExplorer();
     if(id==='mosaic')return `<div class="project-output mosaic-pair">${[['assets/mosaic-source.webp','Source image',378,662],['assets/mosaic.webp','Photomosaic output',914,1600]].map(([path,label,w,h])=>`<figure><button class="image-button" type="button" data-image="${path}" data-label="${label}" aria-label="Enlarge ${label.toLowerCase()}"><img data-asset="${path}" width="${w}" height="${h}" alt="${label}"></button><figcaption>${label}</figcaption></figure>`).join('')}</div>`;
     if(['optimization','analytics','sentiment'].includes(id))return `<figure class="project-output"><div class="chart-scroll">${resultsGraphic(id)}</div><figcaption>${id==='optimization'?'Each point is a different random instance from the saved experiment.':id==='analytics'?'Distinct active accounts per day in the supplied sample database.':'Saved notebook results on 400 held-out reviews. The written report records a separate run.'}</figcaption></figure>`;
@@ -125,6 +191,9 @@
   }
 
   function cardGraphic(project) {
+    if(project.id==='control')return controlPlot(100);
+    if(project.id==='soccer')return soccerPlot();
+    if(project.id==='irrigation')return '<img data-asset="assets/maize-deficit.png" class="preview-image preview-diagram" width="1428" height="524" alt="Modeled transpiration deficit rises after irrigation water runs out on July 24.">';
     if(project.id==='catalan')return dyckGraphic(5,dyckPaths(5)[12]);
     if(project.id==='mosaic')return '<img data-asset="assets/mosaic.webp" alt="Photomosaic output" class="preview-image">';
     if(['optimization','analytics','sentiment'].includes(project.id))return resultsGraphic(project.id);
@@ -148,7 +217,10 @@
     activeProject=id;reader=null;dialog.classList.remove('document-mode');contextLabel.textContent='Project';
     const links=project.links.length?`<p class="links">${project.links.map(([label,path])=>`<a href="${esc(path)}">${esc(label)}</a>`).join(' &middot; ')}</p>`:'';
     content.innerHTML=`<h2 id="dialog-title" tabindex="-1">${esc(project.title)}</h2><p class="context">${esc(project.context)}</p>${projectOutput(project)}${project.paragraphs.map(p=>`<p>${esc(p)}</p>`).join('')}${id==='catalan'?documentPreview(...previews.catalan):''}${id==='grammar'?grammarSource():''}${links}`;
-    connectAssets(content);showDialog();if(id==='catalan')initDyck();if(id==='grammar')initGrammarSource();
+    connectAssets(content);showDialog();
+    if(id==='control')initControl();
+    if(id==='catalan')initDyck();
+    if(id==='grammar')initGrammarSource();
   }
 
   function openDocument(path,page=1) {

@@ -41,13 +41,36 @@ for(const [n,count]of [[2,2],[3,5],[4,14],[5,42],[6,132]]){
  const paths=api.dyckPaths(n);assert.equal(paths.length,count);assert.equal(new Set(paths).size,count);
  for(const p of paths){assert.equal(p.length,2*n);let balance=0;for(const move of p){balance+=move==='N'?1:-1;assert(balance>=0)}assert.equal(balance,0)}
 }
-assert.equal(window.PROJECTS.length,11);
+const html=fs.readFileSync(path.join(dist,'index.html'),'utf8');
+const cards=[...html.matchAll(/data-project="([^"]+)"/g)].map(m=>m[1]);
+assert.deepEqual(cards,Array.from(window.PROJECTS,p=>p.id));
+assert.equal(new Set(cards).size,cards.length);
 for(const project of window.PROJECTS){
- assert.match(api.cardGraphic(project),/<svg|<img/);
+ const preview=api.cardGraphic(project);
+ assert.match(preview,/<svg|<img/);
+ assert(!/\bundefined\b|\bNaN\b/.test(preview));
+ for(const [,asset] of preview.matchAll(/data-asset="([^"]+)"/g))assert(fs.existsSync(path.join(dist,asset)),asset);
+ for(const [,file] of project.links)if(file.endsWith('.pdf'))assert(window.PORTFOLIO_DOCUMENTS[file],file);
  api.openProject(project.id);assert(ids.get('project-dialog').open);
  const html=ids.get('dialog-body').innerHTML;
  assert(!/\bundefined\b|\bNaN\b|forecasting-notes\.txt|output width|color dimensions/i.test(html));
  for(const m of html.matchAll(/(?:href|data-asset|data-document|data-image)="(assets\/[^"]+)"/g))assert(fs.existsSync(path.join(dist,m[1])),m[1]);
+ ids.get('project-dialog').close();
+}
+for (const id of ['control','soccer','irrigation']) {
+ api.openProject(id);
+ if (id==='control') {
+  const steps=ids.get('explore-steps');
+  assert.equal(ids.get('control-status').textContent,'Exploration: 100 · Estimation: 100');
+  steps.value='16';steps.events.input();
+  assert.equal(ids.get('control-status').textContent,'Exploration: 16 · Estimation: 250');
+ }
+ const jump=ids.get('dialog-body').querySelectorAll('[data-document]')[0];
+ jump.events.click();
+ const page=window.PORTFOLIO_DOCUMENTS[jump.dataset.document].pages[Number(jump.dataset.page)-1];
+ assert.equal(ids.get('document-page').src,page.image);
+ ids.get('back-project').events.click();
+ assert(ids.get('dialog-body').innerHTML.includes(window.PROJECTS.find(p=>p.id===id).title));
  ids.get('project-dialog').close();
 }
 api.openProject('catalan');
@@ -82,11 +105,10 @@ for(let i=0;i<window.PORTFOLIO_GRAMMARS.length;i++){
  assert.equal(ids.get('grammar-code').textContent,window.PORTFOLIO_GRAMMARS[i].source);
 }
 
-const html=fs.readFileSync(path.join(dist,'index.html'),'utf8');
 assert(html.trimEnd().endsWith('</html>'));
 assert(!html.includes('PORTFOLIO_ASSETS'));
 for(const m of html.matchAll(/(?:src|href)="([^"#]+)"/g)) {
  if(!/^(https?:|mailto:)/.test(m[1])) assert(fs.existsSync(path.join(dist,m[1])),m[1]);
 }
 assert(html.includes('Operations Research and Semantics'));
-console.log('PASS: 11 project windows, 19 PDF pages, PDF navigation/zoom, Dyck paths, ACG source selection, and local asset references.');
+console.log(`PASS: ${cards.length} project windows, ${pagesChecked} PDF pages, report jumps, PDF navigation/zoom, control slider, Dyck paths, ACG sources, and local asset references.`);
